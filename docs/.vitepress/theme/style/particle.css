@@ -1,0 +1,19 @@
+/* Hero 粒子效果样式 */
+/* 让粒子效果覆盖在 logo 图片上方 */
+.VPHero .image-container {
+  position: relative;
+}
+
+.VPHero .image-bg {
+  opacity: 0.12;
+}
+
+/* 亮色主题下的粒子背景 */
+html:not(.dark) .hero-particle {
+  background: transparent;
+}
+
+/* 暗色主题下的粒子背景 */
+.dark .hero-particle {
+  background: transparent;
+}
