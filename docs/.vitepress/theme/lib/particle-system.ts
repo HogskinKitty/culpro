@@ -22,13 +22,13 @@ const SHOCKWAVE_WIDTH = 37
 const SHOCKWAVE_STRENGTH = 20
 const SHOCKWAVE_DURATION = 675
 
-// 鼠标排斥参数 - 使用更大的范围和更平滑的衰减
-const MOUSE_RADIUS = 150
-const MOUSE_RADIUS_SQ = MOUSE_RADIUS * MOUSE_RADIUS
-const MOUSE_FORCE_PEAK = 25
+// 鼠标排斥参数 - 完全移除硬边界，只依赖衰减公式
+const MOUSE_RADIUS = 200  // 影响范围参数（不是硬边界）
+const MOUSE_FORCE_PEAK = 18  // 降低峰值力度
 
-const EASING = 0.08
-const SNAP_THRESHOLD = 0.01
+const EASING = 0.06  // 更平滑的缓动
+const SNAP_THRESHOLD = 0.005
+const MIN_FORCE_THRESHOLD = 0.01  // 力太小就跳过计算
 
 export function createDotSystem(
   points: Float32Array,
@@ -96,14 +96,22 @@ export function updateDots(
       const vy = baseY[i] + dy[i] - mouseY
       const dist2 = vx * vx + vy * vy
 
-      if (dist2 > 0.1 && dist2 < MOUSE_RADIUS_SQ) {
+      // 移除硬边界检查，只做最小距离检查防止除零
+      if (dist2 > 0.1) {
         const dist = Math.sqrt(dist2)
-        // 使用高斯衰减，更平滑自然，不会形成明显的圆形边界
-        const normalizedDist = dist / MOUSE_RADIUS
-        const falloff = Math.exp(-normalizedDist * normalizedDist * 3)
+        // 使用更平滑的衰减曲线：1 / (1 + (dist/radius)^2)
+        // 这会产生无限延伸的平滑衰减，没有任何硬边界
+        const distRatio = dist / MOUSE_RADIUS
+        const distRatio2 = distRatio * distRatio
+        // 组合衰减：中心强、边缘弱、无限延伸
+        const falloff = 1 / (1 + distRatio2 * distRatio2)
         const force = falloff * MOUSE_FORCE_PEAK
-        targetFx += (vx / dist) * force
-        targetFy += (vy / dist) * force
+
+        // 只有当力足够大时才应用，避免不必要的计算
+        if (force > MIN_FORCE_THRESHOLD) {
+          targetFx += (vx / dist) * force
+          targetFy += (vy / dist) * force
+        }
       }
     }
 
