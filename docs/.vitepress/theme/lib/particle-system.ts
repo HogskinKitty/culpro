@@ -217,3 +217,84 @@ export function generateCirclePoints(
 
   return new Float32Array(points)
 }
+
+export interface ImagePointsOptions {
+  threshold?: number
+  spacing?: number
+  targetWidth?: number
+  targetHeight?: number
+}
+
+export function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => resolve(img)
+    img.onerror = reject
+    img.src = src
+  })
+}
+
+export function generatePointsFromImage(
+  imageData: ImageData,
+  options: ImagePointsOptions = {}
+): Float32Array {
+  const { threshold = 128, spacing = 4 } = options
+  const { width, height, data } = imageData
+  const points: number[] = []
+
+  for (let y = 0; y < height; y += spacing) {
+    for (let x = 0; x < width; x += spacing) {
+      const idx = (y * width + x) * 4
+      const r = data[idx]
+      const g = data[idx + 1]
+      const b = data[idx + 2]
+      const a = data[idx + 3]
+
+      // 检查像素是否不透明且足够亮
+      if (a > 128) {
+        const brightness = (r + g + b) / 3
+        if (brightness > threshold) {
+          points.push(x, y)
+        }
+      }
+    }
+  }
+
+  return new Float32Array(points)
+}
+
+export async function generateImagePoints(
+  imageSrc: string,
+  options: ImagePointsOptions = {}
+): Promise<{ points: Float32Array; width: number; height: number }> {
+  const { targetWidth = 200, targetHeight = 200, spacing = 3, threshold = 100 } = options
+
+  const img = await loadImage(imageSrc)
+
+  // 创建离屏 canvas 来处理图像
+  const canvas = document.createElement('canvas')
+  const ctx = canvas.getContext('2d')
+  if (!ctx) {
+    throw new Error('Failed to get canvas context')
+  }
+
+  // 计算缩放比例，保持宽高比
+  const scale = Math.min(targetWidth / img.width, targetHeight / img.height)
+  const scaledWidth = Math.floor(img.width * scale)
+  const scaledHeight = Math.floor(img.height * scale)
+
+  canvas.width = scaledWidth
+  canvas.height = scaledHeight
+
+  // 绘制缩放后的图像
+  ctx.drawImage(img, 0, 0, scaledWidth, scaledHeight)
+
+  // 获取图像数据
+  const imageData = ctx.getImageData(0, 0, scaledWidth, scaledHeight)
+
+  // 生成粒子点
+  const points = generatePointsFromImage(imageData, { threshold, spacing })
+
+  return { points, width: scaledWidth, height: scaledHeight }
+}

@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, watch, shallowRef } from 'vue'
+import { ref, onMounted, onUnmounted, watch } from 'vue'
 import {
   createDotSystem,
   updateDots,
   renderDots,
   generateGridPoints,
   generateCirclePoints,
+  generateImagePoints,
   type DotSystem,
   type Shockwave
 } from '../lib/particle-system'
@@ -17,7 +18,8 @@ interface Props {
   invert?: boolean
   particleSize?: number
   particleSpacing?: number
-  shape?: 'grid' | 'circle'
+  shape?: 'grid' | 'circle' | 'image'
+  imageSrc?: string
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -27,7 +29,8 @@ const props = withDefaults(defineProps<Props>(), {
   invert: false,
   particleSize: 1.5,
   particleSpacing: 4,
-  shape: 'grid'
+  shape: 'grid',
+  imageSrc: ''
 })
 
 const canvasRef = ref<HTMLCanvasElement | null>(null)
@@ -50,24 +53,42 @@ const parseColor = (color: string) => {
   }
 }
 
-const buildParticles = () => {
+const buildParticles = async () => {
   const canvas = canvasRef.value
   if (!canvas) return
 
-  const { width, height, particleSize, particleSpacing, shape } = props
-
+  const { width, height, particleSize, particleSpacing, shape, imageSrc } = props
   let points: Float32Array
-  if (shape === 'circle') {
+  let actualWidth = width
+  let actualHeight = height
+
+  if (shape === 'image' && imageSrc) {
+    try {
+      const result = await generateImagePoints(imageSrc, {
+        targetWidth: width,
+        targetHeight: height,
+        spacing: particleSpacing,
+        threshold: 50
+      })
+      points = result.points
+      actualWidth = result.width
+      actualHeight = result.height
+    } catch (error) {
+      console.error('Failed to load image for particles:', error)
+      // 回退到圆形
+      points = generateCirclePoints(width / 2, height / 2, Math.min(width, height) / 2.5, particleSpacing)
+    }
+  } else if (shape === 'circle') {
     points = generateCirclePoints(width / 2, height / 2, Math.min(width, height) / 2.5, particleSpacing)
   } else {
     points = generateGridPoints(width, height, particleSpacing)
   }
 
-  const scaleFactor = 1
-  const offsetX = 0
-  const offsetY = 0
+  // 居中粒子
+  const offsetX = (width - actualWidth) / 2
+  const offsetY = (height - actualHeight) / 2
 
-  system = createDotSystem(points, scaleFactor, particleSize, offsetX, offsetY)
+  system = createDotSystem(points, 1, particleSize, offsetX, offsetY)
   shockwaves = []
 
   const dpr = window.devicePixelRatio || 1
@@ -178,7 +199,7 @@ onUnmounted(() => {
 })
 
 watch(
-  () => [props.width, props.height, props.particleSize, props.particleSpacing, props.shape],
+  () => [props.width, props.height, props.particleSize, props.particleSpacing, props.shape, props.imageSrc],
   () => {
     buildParticles()
   }
@@ -189,10 +210,7 @@ watch(
   <canvas
     ref="canvasRef"
     class="particle-canvas"
-    :style="{
-      cursor: 'default',
-      touchAction: 'none'
-    }"
+    :style="{ cursor: 'default', touchAction: 'none' }"
   />
 </template>
 

@@ -17,8 +17,9 @@ const invert = computed(() => isDark.value)
       :particle-color="particleColor"
       :invert="invert"
       :particle-size="2.2"
-      :particle-spacing="4"
-      shape="circle"
+      :particle-spacing="3"
+      shape="image"
+      image-src="/logo.png"
     />
   </div>
 </template>
