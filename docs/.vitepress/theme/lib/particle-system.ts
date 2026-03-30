@@ -23,12 +23,12 @@ const SHOCKWAVE_STRENGTH = 20
 const SHOCKWAVE_DURATION = 675
 
 // 鼠标排斥参数 - 小范围影响，只挤开鼠标附近的粒子
-const MOUSE_RADIUS = 60  // 缩小影响范围
-const MOUSE_FORCE_PEAK = 30  // 增强峰值力度（范围小了，力度可以大点）
+const MOUSE_RADIUS = 45  // 进一步缩小影响范围
+const MOUSE_FORCE_PEAK = 35  // 增强峰值力度
 
 const EASING = 0.08
 const SNAP_THRESHOLD = 0.01
-const FORCE_CUTOFF_DIST = 100  // 超过这个距离的粒子完全不受力
+const FORCE_CUTOFF_DIST = 80  // 缩小截止距离
 
 export function createDotSystem(
   points: Float32Array,
@@ -156,9 +156,7 @@ export function renderDots(
 ): void {
   ctx.clearRect(0, 0, canvasW * dpr, canvasH * dpr)
 
-  const size = sys.size * dpr
-  const pad = 0.25 * dpr
-  const padSize = 0.5 * dpr
+  const radius = sys.size * dpr * 0.5  // 圆点半径
 
   // 如果有原始颜色数据，按颜色分桶渲染
   if (sys.colors && sys.colors.length > 0) {
@@ -181,12 +179,16 @@ export function renderDots(
     colorBuckets.forEach((ids, key) => {
       const [r, g, b, a] = key.split(',').map(Number)
       ctx.fillStyle = `rgba(${r},${g},${b},${a})`
+      ctx.beginPath()
 
       for (const i of ids) {
         const rx = (sys.baseX[i] + sys.dx[i]) * dpr
         const ry = (sys.baseY[i] + sys.dy[i]) * dpr
-        ctx.fillRect(rx - pad, ry - pad, size + padSize, size + padSize)
+        ctx.moveTo(rx + radius, ry)
+        ctx.arc(rx, ry, radius, 0, Math.PI * 2)
       }
+
+      ctx.fill()
     })
   } else {
     // 原有的单色渲染逻辑
@@ -209,13 +211,17 @@ export function renderDots(
 
       const alpha = Math.floor(z / 6) / 20
       ctx.fillStyle = `rgba(${r},${g},${b},${alpha})`
+      ctx.beginPath()
 
       for (let j = 0; j < ids.length; j++) {
         const i = ids[j]
         const rx = (sys.baseX[i] + sys.dx[i]) * dpr
         const ry = (sys.baseY[i] + sys.dy[i]) * dpr
-        ctx.fillRect(rx - pad, ry - pad, size + padSize, size + padSize)
+        ctx.moveTo(rx + radius, ry)
+        ctx.arc(rx, ry, radius, 0, Math.PI * 2)
       }
+
+      ctx.fill()
     }
   }
 }
