@@ -22,11 +22,12 @@ const SHOCKWAVE_WIDTH = 37
 const SHOCKWAVE_STRENGTH = 20
 const SHOCKWAVE_DURATION = 675
 
-const MOUSE_RADIUS = 100
+// 鼠标排斥参数 - 使用更大的范围和更平滑的衰减
+const MOUSE_RADIUS = 150
 const MOUSE_RADIUS_SQ = MOUSE_RADIUS * MOUSE_RADIUS
-const MOUSE_FORCE_PEAK = 40
+const MOUSE_FORCE_PEAK = 25
 
-const EASING = 0.12
+const EASING = 0.08
 const SNAP_THRESHOLD = 0.01
 
 export function createDotSystem(
@@ -97,8 +98,10 @@ export function updateDots(
 
       if (dist2 > 0.1 && dist2 < MOUSE_RADIUS_SQ) {
         const dist = Math.sqrt(dist2)
-        const falloff = 1 - dist / MOUSE_RADIUS
-        const force = falloff * falloff * falloff * MOUSE_FORCE_PEAK
+        // 使用高斯衰减，更平滑自然，不会形成明显的圆形边界
+        const normalizedDist = dist / MOUSE_RADIUS
+        const falloff = Math.exp(-normalizedDist * normalizedDist * 3)
+        const force = falloff * MOUSE_FORCE_PEAK
         targetFx += (vx / dist) * force
         targetFy += (vy / dist) * force
       }
