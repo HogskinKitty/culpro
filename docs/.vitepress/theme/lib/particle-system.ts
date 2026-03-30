@@ -13,6 +13,8 @@ export interface DotSystem {
   brightness: Float32Array
   tint: Float32Array
   size: number
+  // 新增：存储每个粒子的原始颜色
+  colors?: Uint8Array
 }
 
 const SHOCKWAVE_SPEED = 225
@@ -32,7 +34,8 @@ export function createDotSystem(
   scaleFactor: number,
   dotScale: number,
   offsetX: number,
-  offsetY: number
+  offsetY: number,
+  colors?: Uint8Array
 ): DotSystem {
   const count = points.length / 2
   const baseX = new Float32Array(count)
@@ -57,7 +60,8 @@ export function createDotSystem(
     dy,
     brightness,
     tint,
-    size: scaleFactor * dotScale
+    size: scaleFactor * dotScale,
+    colors
   }
 }
 
@@ -143,35 +147,66 @@ export function renderDots(
 ): void {
   ctx.clearRect(0, 0, canvasW * dpr, canvasH * dpr)
 
-  const r = customColor?.r ?? (invert ? 0 : 218)
-  const g = customColor?.g ?? (invert ? 0 : 119)
-  const b = customColor?.b ?? (invert ? 0 : 86)
-
-  const buckets: number[][] = new Array(126)
-  for (let z = 0; z < 126; z++) buckets[z] = []
-
-  for (let i = 0; i < sys.count; i++) {
-    const bucket = 6 * Math.round(20 * sys.brightness[i]) + Math.round(5 * sys.tint[i])
-    const clamped = Math.max(0, Math.min(125, bucket))
-    buckets[clamped].push(i)
-  }
-
   const size = sys.size * dpr
   const pad = 0.25 * dpr
   const padSize = 0.5 * dpr
 
-  for (let z = 0; z < 126; z++) {
-    const ids = buckets[z]
-    if (ids.length === 0) continue
+  // 如果有原始颜色数据，按颜色分桶渲染
+  if (sys.colors && sys.colors.length > 0) {
+    const colorBuckets: Map<string, number[]> = new Map()
 
-    const alpha = Math.floor(z / 6) / 20
-    ctx.fillStyle = `rgba(${r},${g},${b},${alpha})`
+    for (let i = 0; i < sys.count; i++) {
+      const colorIdx = i * 4
+      const r = sys.colors[colorIdx]
+      const g = sys.colors[colorIdx + 1]
+      const b = sys.colors[colorIdx + 2]
+      const a = sys.colors[colorIdx + 3] / 255
 
-    for (let j = 0; j < ids.length; j++) {
-      const i = ids[j]
-      const rx = (sys.baseX[i] + sys.dx[i]) * dpr
-      const ry = (sys.baseY[i] + sys.dy[i]) * dpr
-      ctx.fillRect(rx - pad, ry - pad, size + padSize, size + padSize)
+      const key = `${r},${g},${b},${a}`
+      if (!colorBuckets.has(key)) {
+        colorBuckets.set(key, [])
+      }
+      colorBuckets.get(key)!.push(i)
+    }
+
+    colorBuckets.forEach((ids, key) => {
+      const [r, g, b, a] = key.split(',').map(Number)
+      ctx.fillStyle = `rgba(${r},${g},${b},${a})`
+
+      for (const i of ids) {
+        const rx = (sys.baseX[i] + sys.dx[i]) * dpr
+        const ry = (sys.baseY[i] + sys.dy[i]) * dpr
+        ctx.fillRect(rx - pad, ry - pad, size + padSize, size + padSize)
+      }
+    })
+  } else {
+    // 原有的单色渲染逻辑
+    const r = customColor?.r ?? (invert ? 0 : 218)
+    const g = customColor?.g ?? (invert ? 0 : 119)
+    const b = customColor?.b ?? (invert ? 0 : 86)
+
+    const buckets: number[][] = new Array(126)
+    for (let z = 0; z < 126; z++) buckets[z] = []
+
+    for (let i = 0; i < sys.count; i++) {
+      const bucket = 6 * Math.round(20 * sys.brightness[i]) + Math.round(5 * sys.tint[i])
+      const clamped = Math.max(0, Math.min(125, bucket))
+      buckets[clamped].push(i)
+    }
+
+    for (let z = 0; z < 126; z++) {
+      const ids = buckets[z]
+      if (ids.length === 0) continue
+
+      const alpha = Math.floor(z / 6) / 20
+      ctx.fillStyle = `rgba(${r},${g},${b},${alpha})`
+
+      for (let j = 0; j < ids.length; j++) {
+        const i = ids[j]
+        const rx = (sys.baseX[i] + sys.dx[i]) * dpr
+        const ry = (sys.baseY[i] + sys.dy[i]) * dpr
+        ctx.fillRect(rx - pad, ry - pad, size + padSize, size + padSize)
+      }
     }
   }
 }
@@ -184,8 +219,8 @@ export function generateGridPoints(
   const cols = Math.ceil(width / spacing)
   const rows = Math.ceil(height / spacing)
   const points = new Float32Array(cols * rows * 2)
-
   let idx = 0
+
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       points[idx++] = x * spacing
@@ -219,10 +254,10 @@ export function generateCirclePoints(
 }
 
 export interface ImagePointsOptions {
-  threshold?: number
   spacing?: number
   targetWidth?: number
   targetHeight?: number
+  minAlpha?: number
 }
 
 export function loadImage(src: string): Promise<HTMLImageElement> {
@@ -235,13 +270,22 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
   })
 }
 
+export interface ImagePointsResult {
+  points: Float32Array
+  colors: Uint8Array
+  width: number
+  height: number
+}
+
 export function generatePointsFromImage(
   imageData: ImageData,
   options: ImagePointsOptions = {}
-): Float32Array {
-  const { threshold = 128, spacing = 4 } = options
+): { points: Float32Array; colors: Uint8Array } {
+  const { spacing = 4, minAlpha = 128 } = options
   const { width, height, data } = imageData
-  const points: number[] = []
+
+  const tempPoints: number[] = []
+  const tempColors: number[] = []
 
   for (let y = 0; y < height; y += spacing) {
     for (let x = 0; x < width; x += spacing) {
@@ -251,24 +295,25 @@ export function generatePointsFromImage(
       const b = data[idx + 2]
       const a = data[idx + 3]
 
-      // 检查像素是否不透明且足够亮
-      if (a > 128) {
-        const brightness = (r + g + b) / 3
-        if (brightness > threshold) {
-          points.push(x, y)
-        }
+      // 只要像素不透明就添加（移除亮度阈值过滤）
+      if (a >= minAlpha) {
+        tempPoints.push(x, y)
+        tempColors.push(r, g, b, a)
       }
     }
   }
 
-  return new Float32Array(points)
+  return {
+    points: new Float32Array(tempPoints),
+    colors: new Uint8Array(tempColors)
+  }
 }
 
 export async function generateImagePoints(
   imageSrc: string,
   options: ImagePointsOptions = {}
-): Promise<{ points: Float32Array; width: number; height: number }> {
-  const { targetWidth = 200, targetHeight = 200, spacing = 3, threshold = 100 } = options
+): Promise<ImagePointsResult> {
+  const { targetWidth = 200, targetHeight = 200, spacing = 3, minAlpha = 128 } = options
 
   const img = await loadImage(imageSrc)
 
@@ -293,8 +338,8 @@ export async function generateImagePoints(
   // 获取图像数据
   const imageData = ctx.getImageData(0, 0, scaledWidth, scaledHeight)
 
-  // 生成粒子点
-  const points = generatePointsFromImage(imageData, { threshold, spacing })
+  // 生成粒子点和颜色
+  const { points, colors } = generatePointsFromImage(imageData, { spacing, minAlpha })
 
-  return { points, width: scaledWidth, height: scaledHeight }
+  return { points, colors, width: scaledWidth, height: scaledHeight }
 }

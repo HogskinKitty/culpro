@@ -14,12 +14,11 @@ const invert = computed(() => isDark.value)
     <ParticleCanvas
       :width="380"
       :height="380"
-      :particle-color="particleColor"
-      :invert="invert"
-      :particle-size="2.2"
+      :particle-size="2.5"
       :particle-spacing="3"
       shape="image"
       image-src="/logo.png"
+      :use-image-colors="true"
     />
   </div>
 </template>

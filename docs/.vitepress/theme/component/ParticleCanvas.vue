@@ -20,6 +20,7 @@ interface Props {
   particleSpacing?: number
   shape?: 'grid' | 'circle' | 'image'
   imageSrc?: string
+  useImageColors?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -30,7 +31,8 @@ const props = withDefaults(defineProps<Props>(), {
   particleSize: 1.5,
   particleSpacing: 4,
   shape: 'grid',
-  imageSrc: ''
+  imageSrc: '',
+  useImageColors: true
 })
 
 const canvasRef = ref<HTMLCanvasElement | null>(null)
@@ -57,8 +59,9 @@ const buildParticles = async () => {
   const canvas = canvasRef.value
   if (!canvas) return
 
-  const { width, height, particleSize, particleSpacing, shape, imageSrc } = props
+  const { width, height, particleSize, particleSpacing, shape, imageSrc, useImageColors } = props
   let points: Float32Array
+  let colors: Uint8Array | undefined
   let actualWidth = width
   let actualHeight = height
 
@@ -68,11 +71,14 @@ const buildParticles = async () => {
         targetWidth: width,
         targetHeight: height,
         spacing: particleSpacing,
-        threshold: 50
+        minAlpha: 10 // 更低的透明度阈值，保留更多像素
       })
       points = result.points
       actualWidth = result.width
       actualHeight = result.height
+      if (useImageColors) {
+        colors = result.colors
+      }
     } catch (error) {
       console.error('Failed to load image for particles:', error)
       // 回退到圆形
@@ -88,7 +94,7 @@ const buildParticles = async () => {
   const offsetX = (width - actualWidth) / 2
   const offsetY = (height - actualHeight) / 2
 
-  system = createDotSystem(points, 1, particleSize, offsetX, offsetY)
+  system = createDotSystem(points, 1, particleSize, offsetX, offsetY, colors)
   shockwaves = []
 
   const dpr = window.devicePixelRatio || 1
@@ -199,7 +205,7 @@ onUnmounted(() => {
 })
 
 watch(
-  () => [props.width, props.height, props.particleSize, props.particleSpacing, props.shape, props.imageSrc],
+  () => [props.width, props.height, props.particleSize, props.particleSpacing, props.shape, props.imageSrc, props.useImageColors],
   () => {
     buildParticles()
   }
